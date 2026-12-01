@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from ..assistant.models import AccountProfile
 from ..models import GraveyardInsight, Project, ProjectStatus
+from ..notifications.models import NotificationSettings
 from ..quotas import effective_plan
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,18 @@ _AUTOPSY_PLANS = {"pro", "studio", "admin"}
 def _plan(user_id: uuid.UUID) -> str:
     profile = AccountProfile.objects.filter(user_id=user_id).only("plan").first()
     return effective_plan(profile) if profile else "free"
+
+
+_LANGUAGE_NAMES = {"es": "Spanish", "en": "English"}
+
+
+def _language_line(user_id: uuid.UUID) -> str:
+    """The reflection is written once and then only read, so it has to come out
+    in the user's app language. Before, it was always English, even in a
+    Spanish app (and the cached pattern too)."""
+    s = NotificationSettings.objects.filter(user_id=user_id).only("locale").first()
+    locale = (s.locale if s and s.locale else "en").split("-")[0].lower()
+    return f"Write it in {_LANGUAGE_NAMES.get(locale, 'English')}."
 
 
 def _complete(prompt: str, *, max_tokens: int = 320) -> str:
@@ -52,8 +65,9 @@ def maybe_generate_on_kill(user_id: uuid.UUID, project: Project) -> None:
             return
         if _plan(user_id) not in _AUTOPSY_PLANS:
             return
-        _generate_reflection(project)
-        _recompute_pattern(user_id)
+        language = _language_line(user_id)
+        _generate_reflection(project, language)
+        _recompute_pattern(user_id, language)
     except Exception:  # best-effort: the kill already committed
         logger.exception("graveyard autopsy failed for project %s", project.id)
 
@@ -63,12 +77,12 @@ def mark_pattern_stale(user_id: uuid.UUID) -> None:
     GraveyardInsight.objects.filter(user_id=user_id).update(is_stale=True)
 
 
-def _generate_reflection(project: Project) -> None:
+def _generate_reflection(project: Project, language: str = "Write it in English.") -> None:
     prompt = (
         "A user just ended (killed) a project on purpose. Write a short, "
         "compassionate reflection (2-3 sentences, second person, no preamble) on "
         "why it likely ended and the lesson worth keeping. Be a peer, not a coach. "
-        "Do not use em-dashes.\n\n"
+        f"Do not use em-dashes. {language}\n\n"
         f"Project: {project.name}\n"
         f"Why they killed it: {project.killed_reason}\n"
         f"What they learned: {project.killed_learnings}\n"
@@ -80,7 +94,7 @@ def _generate_reflection(project: Project) -> None:
         project.save(update_fields=["killed_ai_reflection"])
 
 
-def _recompute_pattern(user_id: uuid.UUID) -> None:
+def _recompute_pattern(user_id: uuid.UUID, language: str = "Write it in English.") -> None:
     killed = list(
         Project.objects.filter(user_id=user_id, status=ProjectStatus.KILLED)
         .order_by("-killed_at")
@@ -101,7 +115,7 @@ def _recompute_pattern(user_id: uuid.UUID) -> None:
     prompt = (
         "Here are a user's killed projects. In 3-4 sentences, name the strongest "
         "recurring PATTERN in why they die and one concrete change for next time. "
-        "Compassionate peer tone, second person, no preamble, no em-dashes.\n\n"
+        f"Compassionate peer tone, second person, no preamble, no em-dashes. {language}\n\n"
         f"{lines}\n"
     )
     text = _complete(prompt, max_tokens=320)

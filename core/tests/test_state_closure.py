@@ -347,3 +347,31 @@ def test_routines_of_closed_project_excluded_from_due_range(user_id):
     assert all(
         Routine.objects.get(pk=rid).project_id != paused.id for rid in rids
     )
+
+
+# ----- autopsy writes in the user's app language -----
+
+@pytest.mark.django_db
+def test_autopsy_prompts_follow_user_locale(user_id, settings, monkeypatch):
+    from core.notifications.models import NotificationSettings
+    from core.services import autopsy
+
+    settings.ANTHROPIC_API_KEY = "test-key"
+    AccountProfile.objects.create(user_id=user_id, plan="pro")
+    NotificationSettings.objects.create(user_id=user_id, locale="es")
+    prompts: list[str] = []
+    monkeypatch.setattr(autopsy, "_complete", lambda prompt, **kw: prompts.append(prompt) or "ok")
+
+    p = _mk(user_id, ProjectStatus.ACTIVE)
+    projects_svc.update_project(
+        user_id, p.id, name=p.name, status="killed",
+        killed_reason="r", killed_learnings="l",
+    )
+    assert prompts and all("Write it in Spanish." in pr for pr in prompts)
+
+
+@pytest.mark.django_db
+def test_autopsy_defaults_to_english_without_settings(user_id):
+    from core.services import autopsy
+
+    assert autopsy._language_line(user_id) == "Write it in English."
