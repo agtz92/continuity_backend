@@ -205,9 +205,9 @@ def update_project(
             note=_closure_note_summary(project),
         )
         if project.status == ProjectStatus.KILLED:
-            from .autopsy import maybe_generate_on_kill
+            from .autopsy import schedule_on_kill
 
-            maybe_generate_on_kill(user_id, project)
+            schedule_on_kill(user_id, project.id)
         elif old_status == ProjectStatus.KILLED:
             from .autopsy import mark_pattern_stale
 

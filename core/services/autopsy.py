@@ -4,17 +4,26 @@ Compute-on-write: a per-project reflection is generated once, when a project is
 killed (Capa A); the cross-project pattern is recomputed only when a new project
 dies, above a 3-death threshold (Capa B). Reading them never calls the model.
 
-All work here is BEST-EFFORT and Pro+: any failure (no API key, free plan, API
-error) is swallowed so the kill itself always succeeds. Revive marks the cached
+Both are stored in every app language (`*_i18n`), because the user can switch
+language long after the kill and reading must not call the model. The plain
+column keeps the text in the language the user had at the time (fallback).
+
+All work here is BEST-EFFORT and Pro+, and runs in a background thread: the
+model calls take several seconds and used to hold the kill's response (the Kill
+button stayed disabled meanwhile). Any failure (no API key, free plan, API
+error, a restart mid-way) only means no reflection. Revive marks the cached
 pattern stale so the next death recomputes it.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
+from typing import Optional
 
 from django.conf import settings
+from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 
 from ..assistant.models import AccountProfile
@@ -36,13 +45,17 @@ def _plan(user_id: uuid.UUID) -> str:
 _LANGUAGE_NAMES = {"es": "Spanish", "en": "English"}
 
 
-def _language_line(user_id: uuid.UUID) -> str:
-    """The reflection is written once and then only read, so it has to come out
-    in the user's app language. Before, it was always English, even in a
-    Spanish app (and the cached pattern too)."""
+def user_locale(user_id: uuid.UUID) -> str:
+    """The app language of the user, as a key of `*_i18n`."""
     s = NotificationSettings.objects.filter(user_id=user_id).only("locale").first()
     locale = (s.locale if s and s.locale else "en").split("-")[0].lower()
-    return f"Write it in {_LANGUAGE_NAMES.get(locale, 'English')}."
+    return locale if locale in _LANGUAGE_NAMES else "en"
+
+
+def localized(i18n: Optional[dict], fallback: str, locale: str) -> str:
+    # A restored backup is user-supplied JSON: anything but a string is ignored.
+    text = i18n.get(locale) if isinstance(i18n, dict) else None
+    return text if isinstance(text, str) and text else fallback
 
 
 def _complete(prompt: str, *, max_tokens: int = 320) -> str:
@@ -58,18 +71,68 @@ def _complete(prompt: str, *, max_tokens: int = 320) -> str:
     return "\n".join(parts).strip()
 
 
-def maybe_generate_on_kill(user_id: uuid.UUID, project: Project) -> None:
+def _in_all_languages(text: str, source: Optional[str], *, max_tokens: int) -> dict[str, str]:
+    """`text` in every app language. `source` is the one it is written in (None
+    = unknown: translate to all). A failed translation is left out, so the
+    reader falls back to the original instead of losing the text."""
+    out = {source: text} if source else {}
+    for code, name in _LANGUAGE_NAMES.items():
+        if code in out:
+            continue
+        try:
+            translated = _complete(
+                f"Translate the text below into natural, warm {name}, second person "
+                "(in Spanish, informal 'tu'). Keep project names as they are. No "
+                "em-dashes. If it is already in that language, return it unchanged. "
+                f"Output only the resulting text.\n\n{text}",
+                max_tokens=max_tokens,
+            )
+        except Exception:
+            logger.exception("graveyard translation to %s failed", code)
+            continue
+        if translated:
+            out[code] = translated
+    return out
+
+
+def schedule_on_kill(user_id: uuid.UUID, project_id: uuid.UUID) -> None:
+    """Start the autopsy once the kill is committed, without waiting for it."""
+    if not settings.ANTHROPIC_API_KEY:
+        return
+    transaction.on_commit(
+        lambda: threading.Thread(
+            target=_run_in_thread,
+            args=(user_id, project_id),
+            name="graveyard-autopsy",
+            daemon=True,
+        ).start()
+    )
+
+
+def _run_in_thread(user_id: uuid.UUID, project_id: uuid.UUID) -> None:
+    close_old_connections()
+    try:
+        generate_on_kill(user_id, project_id)
+    finally:
+        # The thread has its own DB connection and nobody else will close it.
+        connection.close()
+
+
+def generate_on_kill(user_id: uuid.UUID, project_id: uuid.UUID) -> None:
     """Generate the per-project reflection and (>=3 deaths) the pattern. Never raises."""
     try:
-        if not settings.ANTHROPIC_API_KEY:
+        if not settings.ANTHROPIC_API_KEY or _plan(user_id) not in _AUTOPSY_PLANS:
             return
-        if _plan(user_id) not in _AUTOPSY_PLANS:
+        project = Project.objects.filter(
+            pk=project_id, user_id=user_id, status=ProjectStatus.KILLED
+        ).first()
+        if project is None:  # revived or deleted before we got here
             return
-        language = _language_line(user_id)
-        _generate_reflection(project, language)
-        _recompute_pattern(user_id, language)
+        locale = user_locale(user_id)
+        _generate_reflection(project, locale)
+        _recompute_pattern(user_id, locale)
     except Exception:  # best-effort: the kill already committed
-        logger.exception("graveyard autopsy failed for project %s", project.id)
+        logger.exception("graveyard autopsy failed for project %s", project_id)
 
 
 def mark_pattern_stale(user_id: uuid.UUID) -> None:
@@ -77,24 +140,29 @@ def mark_pattern_stale(user_id: uuid.UUID) -> None:
     GraveyardInsight.objects.filter(user_id=user_id).update(is_stale=True)
 
 
-def _generate_reflection(project: Project, language: str = "Write it in English.") -> None:
+def _generate_reflection(project: Project, locale: str) -> None:
     prompt = (
         "A user just ended (killed) a project on purpose. Write a short, "
         "compassionate reflection (2-3 sentences, second person, no preamble) on "
         "why it likely ended and the lesson worth keeping. Be a peer, not a coach. "
-        f"Do not use em-dashes. {language}\n\n"
+        f"Do not use em-dashes. Write it in {_LANGUAGE_NAMES[locale]}.\n\n"
         f"Project: {project.name}\n"
         f"Why they killed it: {project.killed_reason}\n"
         f"What they learned: {project.killed_learnings}\n"
         f"Would restart: {project.killed_would_restart or 'n/a'}\n"
     )
     text = _complete(prompt, max_tokens=200)
-    if text:
-        project.killed_ai_reflection = text
-        project.save(update_fields=["killed_ai_reflection"])
+    if not text:
+        return
+    i18n = _in_all_languages(text, locale, max_tokens=300)
+    # Only these columns, and only if this is still the same death: the user may
+    # have edited, revived or re-killed the project while the model was writing.
+    Project.objects.filter(
+        pk=project.pk, status=ProjectStatus.KILLED, killed_at=project.killed_at
+    ).update(killed_ai_reflection=text, killed_ai_reflection_i18n=i18n)
 
 
-def _recompute_pattern(user_id: uuid.UUID, language: str = "Write it in English.") -> None:
+def _recompute_pattern(user_id: uuid.UUID, locale: str) -> None:
     killed = list(
         Project.objects.filter(user_id=user_id, status=ProjectStatus.KILLED)
         .order_by("-killed_at")
@@ -115,13 +183,37 @@ def _recompute_pattern(user_id: uuid.UUID, language: str = "Write it in English.
     prompt = (
         "Here are a user's killed projects. In 3-4 sentences, name the strongest "
         "recurring PATTERN in why they die and one concrete change for next time. "
-        f"Compassionate peer tone, second person, no preamble, no em-dashes. {language}\n\n"
+        f"Compassionate peer tone, second person, no preamble, no em-dashes. "
+        f"Write it in {_LANGUAGE_NAMES[locale]}.\n\n"
         f"{lines}\n"
     )
     text = _complete(prompt, max_tokens=320)
     if text:
         insight.body = text
+        insight.body_i18n = _in_all_languages(text, locale, max_tokens=480)
         insight.deaths_count = len(killed)
         insight.computed_at = timezone.now()
         insight.is_stale = False
         insight.save()
+
+
+def translate_existing(user_id: uuid.UUID) -> int:
+    """Fill the missing languages of one user's stored texts (written before
+    both were kept). Returns how many texts were updated. Skips complete ones,
+    so it is safe to run again."""
+    wanted = _LANGUAGE_NAMES.keys()
+    done = 0
+    for p in Project.objects.filter(user_id=user_id).exclude(killed_ai_reflection=""):
+        if wanted <= (p.killed_ai_reflection_i18n or {}).keys():
+            continue
+        i18n = _in_all_languages(p.killed_ai_reflection, None, max_tokens=300)
+        if i18n:
+            done += Project.objects.filter(
+                pk=p.pk, killed_ai_reflection=p.killed_ai_reflection
+            ).update(killed_ai_reflection_i18n=i18n)
+    g = GraveyardInsight.objects.filter(user_id=user_id).exclude(body="").first()
+    if g and not wanted <= (g.body_i18n or {}).keys():
+        i18n = _in_all_languages(g.body, None, max_tokens=480)
+        if i18n:
+            done += GraveyardInsight.objects.filter(pk=g.pk, body=g.body).update(body_i18n=i18n)
+    return done

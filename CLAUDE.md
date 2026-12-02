@@ -348,3 +348,11 @@ grande). Medido en local: dashboard promedio 103 → 84 ms, 10× 721 → 655 ms.
 resolver `async` o una vista asíncrona, quitar `SyncExecutionContext`.** Lo que queda del costo
 es la resolución campo por campo de graphql-core (~75 %): se baja con menos filas/campos o
 evitando la respuesta (ver `ANALISIS_CARGA_DATOS.md`, 1.1).
+
+## Reflexión y patrón del cementerio (`core/services/autopsy.py`)
+
+Se generan **en un hilo después del commit** (`schedule_on_kill`): las llamadas al modelo retenían
+la respuesta del Kill varios segundos. Se guardan en cada idioma (`killed_ai_reflection_i18n`,
+`GraveyardInsight.body_i18n`) y GraphQL devuelve el de `NotificationSettings.locale`; la columna de
+texto es el original y el respaldo. Textos anteriores: `manage.py translate_reflections <user_id>`
+(llama al modelo; un usuario a la vez, con `--dry-run`).

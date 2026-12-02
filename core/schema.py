@@ -40,6 +40,7 @@ from .announcements.schema import (
     AdminAnnouncementsQuery,
     NotificationsQuery as InAppNotificationsQuery,
 )
+from .services import autopsy as autopsy_svc
 from .services import cooling as cooling_svc
 from .services import (
     activities as activities_svc,
@@ -220,7 +221,7 @@ class Query:
         if gi is None or not gi.body:
             return None
         return GraveyardInsightType(
-            body=gi.body,
+            body=autopsy_svc.localized(gi.body_i18n, gi.body, autopsy_svc.user_locale(uid)),
             deaths_count=gi.deaths_count,
             computed_at=gi.computed_at,
             is_stale=gi.is_stale,

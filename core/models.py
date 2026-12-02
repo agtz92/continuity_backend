@@ -93,6 +93,9 @@ class Project(TimestampedModel):
     killed_at = models.DateTimeField(null=True, blank=True)
     # Loop autopsy, Capa A: one-time reflection written when the project dies.
     killed_ai_reflection = models.TextField(blank=True, default="")
+    # The same text per app language ({"en": ..., "es": ...}). Nullable so the
+    # previous release can keep inserting while the migration is being deployed.
+    killed_ai_reflection_i18n = models.JSONField(null=True, blank=True, default=dict)
 
     # Stalled auto-detection (cron, 14 days; only active projects).
     stalled_at = models.DateTimeField(null=True, blank=True)
@@ -292,6 +295,7 @@ class GraveyardInsight(models.Model):
 
     user_id = models.UUIDField(primary_key=True)
     body = models.TextField(blank=True, default="")
+    body_i18n = models.JSONField(null=True, blank=True, default=dict)
     deaths_count = models.PositiveIntegerField(default=0)
     computed_at = models.DateTimeField(null=True, blank=True)
     is_stale = models.BooleanField(default=False)

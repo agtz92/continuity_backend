@@ -349,29 +349,131 @@ def test_routines_of_closed_project_excluded_from_due_range(user_id):
     )
 
 
-# ----- autopsy writes in the user's app language -----
+# ----- autopsy: off the request, stored in both languages -----
 
-@pytest.mark.django_db
-def test_autopsy_prompts_follow_user_locale(user_id, settings, monkeypatch):
+def _pro_user(user_id, settings, locale="es"):
     from core.notifications.models import NotificationSettings
-    from core.services import autopsy
 
     settings.ANTHROPIC_API_KEY = "test-key"
     AccountProfile.objects.create(user_id=user_id, plan="pro")
-    NotificationSettings.objects.create(user_id=user_id, locale="es")
-    prompts: list[str] = []
-    monkeypatch.setattr(autopsy, "_complete", lambda prompt, **kw: prompts.append(prompt) or "ok")
+    NotificationSettings.objects.create(user_id=user_id, locale=locale)
 
-    p = _mk(user_id, ProjectStatus.ACTIVE)
-    projects_svc.update_project(
+
+def _fake_model(monkeypatch):
+    from core.services import autopsy
+
+    prompts: list[str] = []
+
+    def fake(prompt, **kw):
+        prompts.append(prompt)
+        if prompt.startswith("Translate"):
+            return "ES text" if "warm Spanish" in prompt else "EN text"
+        return "original"
+
+    monkeypatch.setattr(autopsy, "_complete", fake)
+    return prompts
+
+
+def _kill(user_id, p):
+    return projects_svc.update_project(
         user_id, p.id, name=p.name, status="killed",
         killed_reason="r", killed_learnings="l",
     )
-    assert prompts and all("Write it in Spanish." in pr for pr in prompts)
 
 
 @pytest.mark.django_db
-def test_autopsy_defaults_to_english_without_settings(user_id):
+def test_kill_does_not_wait_for_the_model(
+    user_id, settings, monkeypatch, django_capture_on_commit_callbacks
+):
     from core.services import autopsy
 
-    assert autopsy._language_line(user_id) == "Write it in English."
+    _pro_user(user_id, settings)
+    prompts = _fake_model(monkeypatch)
+    started = []
+
+    class FakeThread:
+        def __init__(self, target, args, **kw):
+            self.args = args
+
+        def start(self):
+            started.append(self.args)
+
+    monkeypatch.setattr(autopsy.threading, "Thread", FakeThread)
+    p = _mk(user_id, ProjectStatus.ACTIVE)
+    with django_capture_on_commit_callbacks(execute=True):
+        _kill(user_id, p)
+    assert prompts == []
+    assert started == [(user_id, p.id)]
+
+
+@pytest.mark.django_db
+def test_reflection_is_stored_in_both_languages(user_id, settings, monkeypatch):
+    from core.services import autopsy
+
+    _pro_user(user_id, settings)
+    prompts = _fake_model(monkeypatch)
+    p = _mk(user_id, ProjectStatus.ACTIVE)
+    _kill(user_id, p)
+    autopsy.generate_on_kill(user_id, p.id)
+    p.refresh_from_db()
+    assert "Write it in Spanish." in prompts[0]
+    assert p.killed_ai_reflection_i18n == {"es": "original", "en": "EN text"}
+
+
+@pytest.mark.django_db
+def test_revived_project_gets_no_late_reflection(user_id, settings, monkeypatch):
+    from core.services import autopsy
+
+    _pro_user(user_id, settings)
+    prompts = _fake_model(monkeypatch)
+    p = _mk(user_id, ProjectStatus.ACTIVE)
+    _kill(user_id, p)
+    projects_svc.update_project(user_id, p.id, name=p.name, status="active")
+    autopsy.generate_on_kill(user_id, p.id)
+    p.refresh_from_db()
+    assert prompts == [] and p.killed_ai_reflection == ""
+
+
+@pytest.mark.django_db
+def test_graveyard_reads_follow_the_current_language(user_id, execute_query):
+    from core.notifications.models import NotificationSettings
+
+    s = NotificationSettings.objects.create(user_id=user_id, locale="es")
+    both = {"es": "hola", "en": "hello"}
+    p = _mk(user_id, ProjectStatus.KILLED)
+    Project.objects.filter(pk=p.pk).update(
+        killed_ai_reflection="hello", killed_ai_reflection_i18n=both
+    )
+    GraveyardInsight.objects.create(user_id=user_id, body="hello", body_i18n=both)
+    q = "{ dashboard { projects { killedAiReflection } } graveyardInsight { body } }"
+    for locale, text in (("es", "hola"), ("en", "hello")):
+        s.locale = locale
+        s.save()
+        r = execute_query(q, user_id=user_id)
+        assert r.errors is None
+        assert r.data["dashboard"]["projects"][0]["killedAiReflection"] == text
+        assert r.data["graveyardInsight"]["body"] == text
+
+
+@pytest.mark.parametrize("i18n", [None, {}, {"es": ""}, {"es": 3}, ["es"]])
+def test_localized_falls_back_to_the_original(i18n):
+    from core.services.autopsy import localized
+
+    assert localized(i18n, "original", "es") == "original"
+
+
+@pytest.mark.django_db
+def test_translate_existing_fills_once(user_id, settings, monkeypatch):
+    from core.services import autopsy
+
+    prompts = _fake_model(monkeypatch)
+    p = _mk(user_id, ProjectStatus.KILLED)
+    Project.objects.filter(pk=p.pk).update(killed_ai_reflection="old")
+    GraveyardInsight.objects.create(user_id=user_id, body="old")
+    assert autopsy.translate_existing(user_id) == 2
+    p.refresh_from_db()
+    assert p.killed_ai_reflection == "old"
+    assert p.killed_ai_reflection_i18n == {"es": "ES text", "en": "EN text"}
+    calls = len(prompts)
+    assert autopsy.translate_existing(user_id) == 0
+    assert len(prompts) == calls

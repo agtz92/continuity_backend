@@ -13,6 +13,7 @@ import strawberry
 from strawberry.types import Info
 
 from . import analytics as analytics_mod
+from .services import autopsy as autopsy_svc
 from .services import cooling as cooling_svc
 from .analytics import AnalyticsRange as AnalyticsRangeEnum
 
@@ -76,7 +77,6 @@ class Project:
     killed_learnings: Optional[str] = None
     killed_would_restart: Optional[str] = None
     killed_at: Optional[dt.datetime] = None
-    killed_ai_reflection: Optional[str] = None
     stalled_at: Optional[dt.datetime] = None
     position: int = 0
     # Derivados del rediseño (REDISENO_PLAN.md §8). Se calculan en el servidor
@@ -99,6 +99,20 @@ class Project:
     # ventana de activities cuando el cliente pide `allNotes: false`. Con eso
     # el conteo del logbook no baja; las notas se piden con `activity`.
     older_note_count: int = 0
+    reflection_text: strawberry.Private[str] = ""
+    reflection_i18n: strawberry.Private[Optional[dict]] = None
+
+    @strawberry.field
+    def killed_ai_reflection(self, info: Info) -> Optional[str]:
+        """En el idioma de la app. El idioma se busca una vez por petición, y
+        solo si algún proyecto tiene reflexión."""
+        if not self.reflection_text:
+            return self.reflection_text
+        locale = getattr(info.context, "_reflection_locale", None)
+        if locale is None:
+            locale = autopsy_svc.user_locale(info.context.user_id)
+            info.context._reflection_locale = locale
+        return autopsy_svc.localized(self.reflection_i18n, self.reflection_text, locale)
 
     @classmethod
     def from_model(
@@ -130,7 +144,8 @@ class Project:
             killed_learnings=m.killed_learnings,
             killed_would_restart=m.killed_would_restart,
             killed_at=m.killed_at,
-            killed_ai_reflection=m.killed_ai_reflection,
+            reflection_text=m.killed_ai_reflection,
+            reflection_i18n=m.killed_ai_reflection_i18n,
             stalled_at=m.stalled_at,
             position=m.position,
             days_since_touch=days,

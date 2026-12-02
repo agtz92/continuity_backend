@@ -122,7 +122,8 @@ FIELDS: dict[type[models.Model], tuple[str, ...]] = {
         "priority", "category_id", "last_activity", "promoted_from_idea_at",
         "due_date", "paused_context", "paused_next_action", "paused_blocker",
         "paused_at", "killed_reason", "killed_learnings", "killed_would_restart",
-        "killed_at", "killed_ai_reflection", "stalled_at", "position",
+        "killed_at", "killed_ai_reflection", "killed_ai_reflection_i18n",
+        "stalled_at", "position",
     ),
     ProjectNote: ("id", "created", "project_id", "title", "body", "updated_at"),
     Task: (
@@ -143,7 +144,7 @@ FIELDS: dict[type[models.Model], tuple[str, ...]] = {
         "id", "created", "kind", "entity_id", "entity_title", "project_id",
         "target_project_id", "note", "previous_value", "new_value",
     ),
-    GraveyardInsight: ("body", "deaths_count", "computed_at"),
+    GraveyardInsight: ("body", "body_i18n", "deaths_count", "computed_at"),
     Conversation: ("id", "title", "archived", "created", "updated_at"),
     BugReport: ("topic", "message", "platform", "created"),
     OAuthConnectionEvent: ("client_name", "event", "created"),
