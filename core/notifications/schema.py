@@ -16,6 +16,7 @@ from typing import List, Optional
 
 import strawberry
 from django.conf import settings as django_settings
+from django.utils import timezone
 from graphql import GraphQLError
 from strawberry.types import Info
 
@@ -68,6 +69,8 @@ class NotificationSettingsType:
     manual_enabled: bool
     push_enabled: bool
     lifecycle_emails_enabled: bool
+    # Permission to send content to the AI provider. null = never asked.
+    ai_consent: Optional[bool]
     # Kept so old app builds that still select it don't fail validation.
     # The real role lives in AccountProfile.is_admin (see `me.isAdmin`).
     is_admin: bool = strawberry.field(
@@ -101,6 +104,7 @@ class NotificationSettingsInput:
     manual_enabled: Optional[bool] = None
     push_enabled: Optional[bool] = None
     lifecycle_emails_enabled: Optional[bool] = None
+    ai_consent: Optional[bool] = None
     calendar_sync_enabled: Optional[bool] = None
     calendar_sync_tasks: Optional[bool] = None
     calendar_sync_routines: Optional[bool] = None
@@ -162,6 +166,7 @@ def _to_gql(s: SettingsModel) -> NotificationSettingsType:
         manual_enabled=s.manual_enabled,
         push_enabled=s.push_enabled,
         lifecycle_emails_enabled=s.lifecycle_emails_enabled,
+        ai_consent=s.ai_consent,
         is_admin=_profile_is_admin(s.user_id),
         calendar_sync_enabled=s.calendar_sync_enabled,
         calendar_sync_tasks=s.calendar_sync_tasks,
@@ -253,6 +258,9 @@ class NotificationsMutation:
             s.push_enabled = data.push_enabled
         if data.lifecycle_emails_enabled is not None:
             s.lifecycle_emails_enabled = data.lifecycle_emails_enabled
+        if data.ai_consent is not None and data.ai_consent != s.ai_consent:
+            s.ai_consent = data.ai_consent
+            s.ai_consent_at = timezone.now()
         if data.calendar_sync_enabled is not None:
             s.calendar_sync_enabled = data.calendar_sync_enabled
         if data.calendar_sync_tasks is not None:

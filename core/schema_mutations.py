@@ -50,6 +50,7 @@ from .services import (
     routines as routines_svc,
     tasks as tasks_svc,
 )
+from .services.interactions import MOBILE, source_from_request
 from .services.projects import NotFoundError
 from .quotas import EntityQuotaExceeded
 from .schema_types import *  # noqa: F401,F403
@@ -138,6 +139,8 @@ class Mutation:
                 killed_reason=data.killed_reason,
                 killed_learnings=data.killed_learnings,
                 killed_would_restart=data.killed_would_restart,
+                from_mobile=source_from_request(getattr(info.context, "request", None))
+                == MOBILE,
             )
         except ValidationError as e:
             # ValidationError aquí significa "faltan notas de cierre" → código propio.

@@ -55,6 +55,11 @@ class NotificationSettings(models.Model):
     # unsubscribe link was used; account notices (reclaim_*) still go out.
     lifecycle_emails_enabled = models.BooleanField(default=True)
 
+    # Permission to send content to the AI provider (Anthropic). None = never
+    # asked, False = withdrawn. See core/assistant/consent.py.
+    ai_consent = models.BooleanField(null=True, blank=True, default=None)
+    ai_consent_at = models.DateTimeField(null=True, blank=True)
+
     # Calendar integration (plugin). Master toggle + per-entity-type toggles.
     # calendar_feed_token is the secret in the public ICS feed URL (works for
     # iCloud/iOS, Google Calendar and Outlook by subscription). google_calendar_id

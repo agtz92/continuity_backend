@@ -356,3 +356,10 @@ la respuesta del Kill varios segundos. Se guardan en cada idioma (`killed_ai_ref
 `GraveyardInsight.body_i18n`) y GraphQL devuelve el de `NotificationSettings.locale`; la columna de
 texto es el original y el respaldo. Textos anteriores: `manage.py translate_reflections <user_id>`
 (llama al modelo; un usuario a la vez, con `--dry-run`).
+
+## Permiso para mandar datos a Anthropic (`core/assistant/consent.py`)
+
+`NotificationSettings.ai_consent`: `None` (nunca se preguntó) · `True` · `False` (retirado). Retirado
+bloquea todo lo que llama al modelo (chat, parse-capture, reflexión), en cualquier canal. La app móvil
+pregunta antes de mandar nada (App Review 5.1.2(i)); desde móvil la reflexión del cementerio exige
+`True`. **Una llamada nueva a Anthropic debe pasar por aquí.**

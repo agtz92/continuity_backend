@@ -26,6 +26,7 @@ from django.conf import settings
 from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 
+from ..assistant.consent import reflection_allowed
 from ..assistant.models import AccountProfile
 from ..models import GraveyardInsight, Project, ProjectStatus
 from ..notifications.models import NotificationSettings
@@ -95,30 +96,34 @@ def _in_all_languages(text: str, source: Optional[str], *, max_tokens: int) -> d
     return out
 
 
-def schedule_on_kill(user_id: uuid.UUID, project_id: uuid.UUID) -> None:
+def schedule_on_kill(
+    user_id: uuid.UUID, project_id: uuid.UUID, *, from_mobile: bool = False
+) -> None:
     """Start the autopsy once the kill is committed, without waiting for it."""
     if not settings.ANTHROPIC_API_KEY:
         return
     transaction.on_commit(
         lambda: threading.Thread(
             target=_run_in_thread,
-            args=(user_id, project_id),
+            args=(user_id, project_id, from_mobile),
             name="graveyard-autopsy",
             daemon=True,
         ).start()
     )
 
 
-def _run_in_thread(user_id: uuid.UUID, project_id: uuid.UUID) -> None:
+def _run_in_thread(user_id: uuid.UUID, project_id: uuid.UUID, from_mobile: bool) -> None:
     close_old_connections()
     try:
-        generate_on_kill(user_id, project_id)
+        generate_on_kill(user_id, project_id, from_mobile=from_mobile)
     finally:
         # The thread has its own DB connection and nobody else will close it.
         connection.close()
 
 
-def generate_on_kill(user_id: uuid.UUID, project_id: uuid.UUID) -> None:
+def generate_on_kill(
+    user_id: uuid.UUID, project_id: uuid.UUID, *, from_mobile: bool = False
+) -> None:
     """Generate the per-project reflection and (>=3 deaths) the pattern. Never raises."""
     try:
         if not settings.ANTHROPIC_API_KEY or _plan(user_id) not in _AUTOPSY_PLANS:
@@ -126,6 +131,8 @@ def generate_on_kill(user_id: uuid.UUID, project_id: uuid.UUID) -> None:
         project = Project.objects.filter(
             pk=project_id, user_id=user_id, status=ProjectStatus.KILLED
         ).first()
+        if not reflection_allowed(user_id, from_mobile=from_mobile):
+            return
         if project is None:  # revived or deleted before we got here
             return
         locale = user_locale(user_id)

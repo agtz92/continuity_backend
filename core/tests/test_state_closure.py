@@ -403,7 +403,7 @@ def test_kill_does_not_wait_for_the_model(
     with django_capture_on_commit_callbacks(execute=True):
         _kill(user_id, p)
     assert prompts == []
-    assert started == [(user_id, p.id)]
+    assert started == [(user_id, p.id, False)]
 
 
 @pytest.mark.django_db
@@ -477,3 +477,78 @@ def test_translate_existing_fills_once(user_id, settings, monkeypatch):
     calls = len(prompts)
     assert autopsy.translate_existing(user_id) == 0
     assert len(prompts) == calls
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "consent, from_mobile, sent",
+    [
+        (None, False, True),  # web: disclosed in the policy, does not ask
+        (None, True, False),  # mobile asks first: no answer, nothing sent
+        (True, True, True),
+        (False, False, False),  # withdrawn counts everywhere
+        (False, True, False),
+    ],
+)
+def test_reflection_respects_ai_consent(
+    user_id, settings, monkeypatch, consent, from_mobile, sent
+):
+    from core.notifications.models import NotificationSettings
+    from core.services import autopsy
+
+    _pro_user(user_id, settings)
+    NotificationSettings.objects.filter(user_id=user_id).update(ai_consent=consent)
+    prompts = _fake_model(monkeypatch)
+    p = _mk(user_id, ProjectStatus.ACTIVE)
+    _kill(user_id, p)
+    autopsy.generate_on_kill(user_id, p.id, from_mobile=from_mobile)
+    p.refresh_from_db()
+    assert bool(prompts) is sent
+    assert bool(p.killed_ai_reflection) is sent
+    assert p.status == ProjectStatus.KILLED
+
+
+@pytest.mark.django_db
+def test_ai_consent_setting_round_trip(user_id, execute_query):
+    from core.notifications.models import NotificationSettings
+
+    q = "{ notificationSettings { aiConsent } }"
+    m = """mutation($v: Boolean) {
+      updateNotificationSettings(data: {aiConsent: $v}) { aiConsent } }"""
+    assert execute_query(q, user_id=user_id).data["notificationSettings"]["aiConsent"] is None
+    for v in (True, False):
+        r = execute_query(m, user_id=user_id, variable_values={"v": v})
+        assert r.errors is None
+        assert r.data["updateNotificationSettings"]["aiConsent"] is v
+        assert NotificationSettings.objects.get(user_id=user_id).ai_consent_at is not None
+    # An unrelated save leaves the answer alone.
+    execute_query(m, user_id=user_id, variable_values={"v": None})
+    assert NotificationSettings.objects.get(user_id=user_id).ai_consent is False
+
+
+@pytest.mark.django_db
+def test_kill_mutation_passes_the_mobile_channel(user_id, monkeypatch):
+    from types import SimpleNamespace
+
+    from core.schema import schema
+    from core.services import autopsy
+
+    seen = []
+    monkeypatch.setattr(
+        autopsy, "schedule_on_kill", lambda u, p, *, from_mobile=False: seen.append(from_mobile)
+    )
+    for header, expected in (("mobile", True), ("web", False)):
+        p = _mk(user_id, ProjectStatus.ACTIVE)
+        ctx = SimpleNamespace(
+            user_id=user_id,
+            aal="aal2",
+            request=SimpleNamespace(path="/graphql/", META={"HTTP_X_CONTINUITY_CLIENT": header}),
+        )
+        r = schema.execute_sync(
+            """mutation($id: ID!) { updateProject(id: $id, data: {name: "x", status: "killed",
+               killedReason: "r", killedLearnings: "l"}) { id } }""",
+            context_value=ctx,
+            variable_values={"id": str(p.id)},
+        )
+        assert r.errors is None
+        assert seen.pop() is expected

@@ -338,3 +338,25 @@ def test_the_deep_switch_never_lifts_a_lower_tier(user_a, make_profile):
     # Even asked for directly, a non-llm plan stays on the fast model.
     assert prompts.select_model("pro", deep=True) == django_settings.ASSISTANT_MODEL_FAST
     assert prompts.select_model("free", deep=True) == django_settings.ASSISTANT_MODEL_FAST
+
+
+@pytest.mark.django_db
+def test_withdrawn_ai_consent_stops_every_call_to_the_model(http, user_a, make_profile):
+    make_profile(user_a, "studio")
+    NotificationSettings.objects.update_or_create(
+        user_id=user_a, defaults={"ai_consent": False, "locale": "es"}
+    )
+    for path, payload in (
+        ("/api/assistant/chat/", {"content": "Hi"}),
+        ("/api/assistant/parse-capture/", {"text": "comprar leche"}),
+    ):
+        resp = http.post(
+            path,
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {_make_jwt(user_a)}",
+        )
+        assert resp.status_code == 403, path
+        assert resp.json()["code"] == "ai_consent_required"
+        assert "Retiraste" in resp.json()["error"]
+    assert not Conversation.objects.filter(user_id=user_a).exists()

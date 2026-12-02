@@ -108,6 +108,7 @@ FIELDS: dict[type[models.Model], tuple[str, ...]] = {
         "daily_digest_enabled", "daily_digest_hour",
         "sleeping_alerts_enabled", "due_reminders_enabled", "due_reminder_hour",
         "manual_enabled", "push_enabled", "lifecycle_emails_enabled",
+        "ai_consent", "ai_consent_at",
         "calendar_sync_enabled", "calendar_sync_tasks", "calendar_sync_routines",
         "google_calendar_id", "updated_at",
     ),

@@ -160,6 +160,7 @@ def update_project(
     killed_reason: Optional[str] = None,
     killed_learnings: Optional[str] = None,
     killed_would_restart: Optional[str] = None,
+    from_mobile: bool = False,
 ) -> Project:
     project = get_project(user_id, project_id)
     old_status = project.status
@@ -207,7 +208,7 @@ def update_project(
         if project.status == ProjectStatus.KILLED:
             from .autopsy import schedule_on_kill
 
-            schedule_on_kill(user_id, project.id)
+            schedule_on_kill(user_id, project.id, from_mobile=from_mobile)
         elif old_status == ProjectStatus.KILLED:
             from .autopsy import mark_pattern_stale
 

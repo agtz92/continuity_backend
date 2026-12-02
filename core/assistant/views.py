@@ -37,6 +37,7 @@ from core.services import interactions
 
 from . import anthropic_client, canned, capture, prompts, quotas, tiers
 from .anthropic_client import AssistantConfigError
+from .consent import ai_withdrawn
 from .models import Conversation, Message, MessageRole
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,21 @@ def _plan_required(message: str, needs: str) -> JsonResponse:
     branch for "you can't do this yet" instead of one per route.
     """
     return _json_error(message, status=403, code="plan_required", plan_required=needs)
+
+
+_AI_OFF = {
+    "en": "You turned off sharing with Anthropic, so Loop can't answer. Turn it "
+    "back on in the mobile app: More › Profile.",
+    "es": "Retiraste el permiso para compartir datos con Anthropic, así que Loop no "
+    "puede responder. Actívalo en la app móvil: Más › Perfil.",
+}
+
+
+def _ai_consent_required(user_id: uuid.UUID) -> JsonResponse:
+    locale = _user_locale(user_id)
+    return _json_error(
+        _AI_OFF.get(locale, _AI_OFF["en"]), status=403, code="ai_consent_required"
+    )
 
 
 def _user_locale(user_id: uuid.UUID) -> str:
@@ -160,6 +176,8 @@ class ChatView(View):
             return _plan_required(
                 "The conversational assistant needs a Studio plan.", "studio"
             )
+        if ai_withdrawn(user_id):
+            return _ai_consent_required(user_id)
 
         conv_id_raw = body.get("conversation_id")
         if conv_id_raw:
@@ -669,6 +687,8 @@ class ParseCaptureView(View):
             return _plan_required(
                 "Interpreting a capture with AI needs a Studio plan.", "studio"
             )
+        if ai_withdrawn(user_id):
+            return _ai_consent_required(user_id)
 
         kind_hint = body.get("kind")
         projects = capture.capturable_projects(user_id)
