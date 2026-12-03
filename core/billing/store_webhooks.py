@@ -154,7 +154,7 @@ def minimal_payload(body: dict) -> dict:
     }
 
 
-def _accepts_sandbox() -> bool:
+def _accepts_sandbox(event: dict) -> bool:
     """Whether this deployment may act on test purchases.
 
     RevenueCat delivers sandbox and production events to the *same* endpoint,
@@ -167,7 +167,14 @@ def _accepts_sandbox() -> bool:
     gated. That matters because the stored payload is how we answer questions
     about a channel's event shape (see `docs/pagos-unificados/PLAN.md` §1).
     """
-    return bool(getattr(settings, "BILLING_TEST_MODE", False))
+    if getattr(settings, "BILLING_TEST_MODE", False):
+        return True
+    # The App Review account (and any we list for testing) is the exception:
+    # Apple's reviewer buys in sandbox against production. Only our own
+    # accounts go here, so a stray TestFlight purchase still changes nothing.
+    allowed = getattr(settings, "BILLING_SANDBOX_USER_IDS", None) or []
+    uid = _parse_user_id(event.get("app_user_id") or "")
+    return uid is not None and str(uid) in allowed
 
 
 def _is_sandbox(event: dict) -> bool:
@@ -321,12 +328,12 @@ def store_webhook(request):
 
     # Recorded above, deliberately not applied here: a test purchase must not
     # move anyone's plan on a production database.
-    if _is_sandbox(event) and not _accepts_sandbox():
+    if _is_sandbox(event) and not _accepts_sandbox(event):
         row.outcome = "sandbox_ignored"
         row.save(update_fields=["outcome"])
         logger.info(
             "Sandbox store event %s (%s, %s) recorded but not applied "
-            "(BILLING_TEST_MODE is off)",
+            "(BILLING_TEST_MODE off, account not in BILLING_SANDBOX_USER_IDS)",
             event_id,
             event_type,
             source,

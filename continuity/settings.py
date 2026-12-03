@@ -316,6 +316,15 @@ REVENUECAT_FEE_PERCENT = config("REVENUECAT_FEE_PERCENT", default=0.01, cast=flo
 # them, on (local/staging) processes them normally. Also shows the "sandbox"
 # badge in the admin panel.
 BILLING_TEST_MODE = config("BILLING_TEST_MODE", default=False, cast=bool)
+# Accounts whose sandbox purchases are applied even with BILLING_TEST_MODE off
+# (comma-separated user uuids). For the App Review account: Apple's reviewer
+# buys in sandbox against production, and a purchase that leaves the plan
+# unchanged gets the app rejected. Keep it to accounts we own.
+BILLING_SANDBOX_USER_IDS = config(
+    "BILLING_SANDBOX_USER_IDS",
+    default="",
+    cast=lambda v: [s.strip().lower() for s in v.split(",") if s.strip()],
+)
 # Where billing redirects send the user back.
 BILLING_FRONTEND_BASE_URL = config(
     "BILLING_FRONTEND_BASE_URL", default="http://localhost:3000"

@@ -342,6 +342,60 @@ class TestSandboxEnvironment:
 
 
 @pytest.mark.django_db
+class TestSandboxAllowlist:
+    """`BILLING_SANDBOX_USER_IDS`: the App Review account buys in sandbox."""
+
+    def test_listed_account_gets_its_sandbox_purchase(
+        self, client, store_settings, free_profile
+    ):
+        store_settings.BILLING_TEST_MODE = False
+        store_settings.BILLING_SANDBOX_USER_IDS = [str(free_profile.user_id)]
+        res = _post(client, _payload(free_profile.user_id, environment="SANDBOX"))
+
+        assert res.json()["status"] == "ok"
+        free_profile.refresh_from_db()
+        assert free_profile.plan == Plan.PRO.value
+
+    def test_other_accounts_still_ignored(
+        self, client, store_settings, free_profile
+    ):
+        store_settings.BILLING_TEST_MODE = False
+        store_settings.BILLING_SANDBOX_USER_IDS = [str(uuid.uuid4())]
+        res = _post(client, _payload(free_profile.user_id, environment="SANDBOX"))
+
+        assert res.json()["status"] == "sandbox_ignored"
+        free_profile.refresh_from_db()
+        assert free_profile.plan == Plan.FREE.value
+
+    def test_listed_account_sandbox_expiration_reverts(
+        self, client, store_settings, free_profile
+    ):
+        """Sandbox renewals run on minutes; the expiry has to land too."""
+        store_settings.BILLING_TEST_MODE = False
+        store_settings.BILLING_SANDBOX_USER_IDS = [str(free_profile.user_id)]
+        _post(client, _payload(free_profile.user_id, environment="SANDBOX"))
+        _post(
+            client,
+            _payload(
+                free_profile.user_id,
+                event_type="EXPIRATION",
+                event_id="evt_2",
+                environment="SANDBOX",
+            ),
+        )
+
+        free_profile.refresh_from_db()
+        assert free_profile.plan == Plan.FREE.value
+
+    def test_anonymous_id_never_matches(self, store_settings):
+        store_settings.BILLING_TEST_MODE = False
+        store_settings.BILLING_SANDBOX_USER_IDS = ["$rcanonymousid:abc"]
+        assert not store_webhooks._accepts_sandbox(
+            {"app_user_id": "$RCAnonymousID:abc"}
+        )
+
+
+@pytest.mark.django_db
 class TestStoreMapping:
     """Which `store` values grant a plan, and which deliberately don't."""
 

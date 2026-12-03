@@ -370,6 +370,7 @@ REVENUECAT_FEE_PERCENT=0.01
 # Sandbox y producción llegan al MISMO endpoint. Este flag es lo único que
 # impide que una compra de prueba mueva el plan de alguien de verdad.
 BILLING_TEST_MODE=False             # True sólo en local/staging
+BILLING_SANDBOX_USER_IDS=           # uuids (coma) cuyas compras sandbox sí se aplican en producción: la cuenta de App Review
 ```
 
 ---
