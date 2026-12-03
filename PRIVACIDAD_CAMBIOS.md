@@ -5,11 +5,17 @@ privacidad. Cubre backend, web (`frontend/`) y móvil (`continuity-mobile/`).
 Se actualiza cada vez que se cierra o se agrega algo.
 
 - **Proyecto en continuu.it:** "Privacidad y manejo de datos" (`3b439d48-5577-48da-9a65-7ad41aceeb0a`).
-- **Última actualización:** 2026-12-02 (permiso para mandar datos a Anthropic)
+- **Última actualización:** 2026-12-02 (página pública para eliminar la cuenta)
 
 ---
 
 ## Hecho
+
+### 2026-12-02: página pública para eliminar la cuenta (requisito de Google Play)
+- `continuu.it/delete-account` y `/es/delete-account` (`LegalPage` kind `deleteAccount`, textos en `landing.deleteAccount`, en el sitemap). Se abre sin iniciar sesión: Play pide una URL pública para la ficha.
+- Explica los tres caminos (app, web, correo), qué se borra y qué se conserva, alineado con "Conservación de los datos" de la política. Soporte enlaza a la página.
+- Compromiso nuevo: las solicitudes por correo a hello@continuu.it se verifican y se ejecutan **en 7 días**. Hoy es manual (no hay herramienta de admin para borrar una cuenta ajena).
+- [ ] Funcionalidad de admin para borrar la cuenta de otra persona (manage.py o panel de admin). Tarea en el proyecto "Continuuit PlayStore" de continuu.it.
 
 ### 2026-12-02: permiso explícito para mandar datos a Anthropic (App Review 5.1.2(i))
 - `NotificationSettings.ai_consent` + `ai_consent_at` (migración `notifications/0020`); van en la exportación de datos. `None` = nunca se preguntó, `False` = retirado.
