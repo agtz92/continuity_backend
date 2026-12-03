@@ -5,11 +5,26 @@ privacidad. Cubre backend, web (`frontend/`) y móvil (`continuity-mobile/`).
 Se actualiza cada vez que se cierra o se agrega algo.
 
 - **Proyecto en continuu.it:** "Privacidad y manejo de datos" (`3b439d48-5577-48da-9a65-7ad41aceeb0a`).
-- **Última actualización:** 2026-11-17 (sweep de permisos de admin reforzado)
+- **Última actualización:** 2026-12-02 (permiso para mandar datos a Anthropic)
 
 ---
 
 ## Hecho
+
+### 2026-12-02: permiso explícito para mandar datos a Anthropic (App Review 5.1.2(i))
+- `NotificationSettings.ai_consent` + `ai_consent_at` (migración `notifications/0020`); van en la exportación de datos. `None` = nunca se preguntó, `False` = retirado.
+- Móvil: Loop (Studio) pregunta antes de mostrar el chat; al cerrar un proyecto hay un interruptor apagado para la reflexión; se retira en Más › Perfil.
+- Servidor: retirado bloquea chat, captura con IA y reflexión en todos los canales. Desde el móvil la reflexión exige un sí (`core/assistant/consent.py`).
+- La reflexión y el patrón del cementerio se guardan en español e inglés (`core/0043`): la traducción es una llamada más a Anthropic con el mismo texto.
+- [ ] La web no pregunta: se apoya en la política. Decidir si también debe pedirlo.
+- [ ] Apps anteriores al build 8 no preguntan en el chat (no tienen la pantalla).
+
+### 2026-11-19: Google Analytics en gsd.continuu.it, con consentimiento propio (sin commit, repo `vice-city`)
+- El juego GSD: ContinuuCity carga GA (`src/analytics.js`, misma propiedad `G-9QLNMQSL0N`) **solo después de "Aceptar"** en un aviso propio. El consentimiento de www vive en su localStorage y no se puede leer desde el subdominio, así que el juego pregunta por separado (`gsd:analytics-consent`).
+- Consent Mode igual que la web: analítica `granted`, todo lo de anuncios `denied`. "Rechazar" borra `_ga`/`_ga_*`/`_gid` (también en `.continuu.it`) y recarga si ya estaba midiendo. "Cookies" en la ayuda vuelve a preguntar.
+- Solo se manda `origin + pathname` como `page_location`: la URL puede traer el `?code=` del OAuth. Con `?connect` (viene del dashboard y se va al OAuth) no se carga nada.
+- [ ] La política de privacidad no menciona el subdominio del juego.
+- [ ] En móvil el enlace "Cookies" no se ve (`#help` está oculto bajo 700 px); el aviso inicial sí aparece.
 
 ### 2026-11-17: sweep de permisos de admin reforzado + campos privilegiados (sin commit)
 - `core/admin_api/tests/test_permission_sweep.py` reescrito. El viejo llamaba cada mutation sin argumentos, así que casi todas morían en la validación de GraphQL antes de llegar a `_admin_user_id` y el test pasaba aunque faltara el chequeo (probado: quitando el chequeo de `core/feedback/schema.py`, el viejo pasaba y el nuevo falla).
