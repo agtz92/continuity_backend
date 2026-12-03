@@ -83,3 +83,22 @@ def test_un_id_desconocido_no_otorga_nada():
     """El caso que protege el dinero: lo que no reconocemos no da plan."""
     assert catalog.plan_for_product("it.continuu.inventado") is None
     assert catalog.period_for_product("it.continuu.inventado") is None
+
+
+@override_settings(
+    STORE_PRODUCT_PRO_MONTHLY="it.continuu.pro_monthly",
+    STORE_PRODUCT_STUDIO_ANNUAL="it.continuu.studio_annual",
+    PRICE_STUDIO_ANNUAL_AMOUNT_CENTS=14999,
+)
+def test_google_play_manda_suscripcion_y_plan_base():
+    """RevenueCat entrega las suscripciones de Play como `id:plan_base`.
+
+    La suscripción de Play lleva el mismo id que su gemela de App Store, así
+    que la compra de Android tiene que otorgar el mismo plan sin tocar Render.
+    """
+    assert catalog.plan_for_product("it.continuu.pro_monthly:monthly") == "pro"
+    assert catalog.period_for_product("it.continuu.pro_monthly:monthly") == "monthly"
+    assert catalog.plan_for_product("it.continuu.studio_annual:annual") == "studio"
+    assert catalog.amount_cents_for_product("it.continuu.studio_annual:annual") == 14999
+    # Un id desconocido sigue sin otorgar nada, con o sin plan base.
+    assert catalog.plan_for_product("it.continuu.otro:monthly") is None

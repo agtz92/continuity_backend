@@ -61,6 +61,11 @@ Los productos hay que crearlos **primero en cada tienda** (App Store Connect y
 Play Console) y luego importarlos/declararlos en RevenueCat. Los de Web Billing
 se crean en RevenueCat directamente.
 
+> **Google Play: una suscripción por producto, con el mismo id que en App
+> Store y un solo plan base** (`monthly` o `annual`). RevenueCat la reporta como
+> `it.continuu.pro_monthly:monthly`; `catalog._lookup` reintenta con la parte
+> antes de `:`, así que no hace falta tocar los `STORE_PRODUCT_*` de Render.
+
 > **Los precios no se hardcodean en el móvil.** El paywall los lee de la tienda
 > (Fase C), o la moneda local sale mal. Los importes de la tabla viven en el
 > backend sólo para estimar ingreso neto en el panel de admin.

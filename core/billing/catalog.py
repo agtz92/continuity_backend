@@ -125,19 +125,35 @@ def _reverse_map() -> dict[str, tuple[str, str]]:
     return out
 
 
-def plan_for_product(product_id: str) -> str | None:
-    """Which plan a store product grants, or None if we don't know it."""
+def _lookup(product_id: str) -> tuple[str, str] | None:
+    """(plan, period) for a product id, or None if we don't know it.
+
+    Google Play subscriptions come back from RevenueCat as
+    `<subscription_id>:<base_plan_id>` (e.g. `it.continuu.pro_monthly:monthly`),
+    while the App Store and Web Billing send the bare id. Each Play subscription
+    carries the same id as its App Store twin and a single base plan, so when
+    the exact id is unknown we retry with the part before the colon. An exact
+    match always wins: a `sub:plan` listed explicitly in a `STORE_PRODUCT_*`
+    setting keeps its own mapping.
+    """
     if not product_id:
         return None
-    match = _reverse_map().get(product_id)
+    mapping = _reverse_map()
+    match = mapping.get(product_id)
+    if match is None and ":" in product_id:
+        match = mapping.get(product_id.split(":", 1)[0])
+    return match
+
+
+def plan_for_product(product_id: str) -> str | None:
+    """Which plan a store product grants, or None if we don't know it."""
+    match = _lookup(product_id)
     return match[0] if match else None
 
 
 def period_for_product(product_id: str) -> str | None:
     """`"monthly"`/`"annual"` for a store product, or None if unknown."""
-    if not product_id:
-        return None
-    match = _reverse_map().get(product_id)
+    match = _lookup(product_id)
     return match[1] if match else None
 
 
@@ -153,9 +169,7 @@ def amount_cents_for_product(product_id: str) -> int:
     afterwards, per channel. Returns 0 for unknown or unconfigured products,
     and callers must treat 0 as "no estimate" rather than "free".
     """
-    if not product_id:
-        return 0
-    match = _reverse_map().get(product_id)
+    match = _lookup(product_id)
     if not match:
         return 0
     key = _AMOUNT_SETTINGS.get(match)
