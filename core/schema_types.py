@@ -675,6 +675,39 @@ class McpConnection:
     connected_at: Optional[dt.datetime] = None
 
 
+@strawberry.type
+class McpToken:
+    """A personal read-only API key for the MCP connector (never the raw value)."""
+
+    id: strawberry.ID
+    name: str
+    prefix: str
+    scope: str
+    created: dt.datetime
+    expires_at: Optional[dt.datetime] = None
+    last_used_at: Optional[dt.datetime] = None
+
+    @classmethod
+    def from_model(cls, m) -> "McpToken":
+        return cls(
+            id=strawberry.ID(str(m.pk)),
+            name=m.name,
+            prefix=m.prefix,
+            scope=m.scope,
+            created=m.created,
+            expires_at=m.expires_at,
+            last_used_at=m.last_used_at,
+        )
+
+
+@strawberry.type
+class McpTokenCreated:
+    """Result of creating a key: the raw ``token`` is returned only here, once."""
+
+    token: str
+    key: McpToken
+
+
 @strawberry.input
 class GoogleTasksImportMapping:
     google_list_id: str
@@ -1085,6 +1118,8 @@ __all__ = [
     "GoogleTasksConnection",
     "GoogleTaskList",
     "McpConnection",
+    "McpToken",
+    "McpTokenCreated",
     "GoogleTasksImportMapping",
     "GoogleTasksImportResult",
     "GoogleCalendarItem",

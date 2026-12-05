@@ -124,7 +124,9 @@ vez de deducirla del `plan`.
 - **El conector MCP NO sigue esta regla.** `core/mcp/policy.py` filtra por `Tool.mutates`,
   así que re-tierar el asistente **no** mueve el conector: son dos políticas, cámbialas
   por separado y a propósito. Hoy: free/basic/pro leen (+ `set_project_priority`),
-  studio/admin escriben.
+  studio/admin escriben. Las claves personales `cty_…` (`core/services/mcp_tokens.py`,
+  para conectores custom de Meta Muse) llegan con `request.mcp_scope="read"` y solo ven
+  tools con `mutates=False`, sea cual sea el plan.
 - **Modelo profundo (Sonnet):** no hay botón ni campo en el request. Lo decide el servidor
   con tres condiciones — el switch `assistant_deep_enabled` de `app_config` (visible solo
   en `/admin/beta`), el tier `llm`, y el cupo diario de `DEEP_DAILY_CAP_BY_PLAN`. Añadir

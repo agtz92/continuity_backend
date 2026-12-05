@@ -57,8 +57,19 @@ def _policy_for(plan: str) -> dict[str, Any]:
     return MCP_TOOL_POLICY.get(plan, MCP_TOOL_POLICY[_DEFAULT_PLAN])
 
 
-def mcp_tool_allowed(plan: str, tool: Tool) -> bool:
-    """Whether `tool` is exposed to `plan` over the connector."""
+SCOPE_FULL = "full"
+SCOPE_READ = "read"  # personal API keys (`cty_…`): reads only, whatever the plan
+
+
+def mcp_tool_allowed(plan: str, tool: Tool, scope: str = SCOPE_FULL) -> bool:
+    """Whether `tool` is exposed to `plan` over the connector.
+
+    ``scope`` narrows, never widens: a ``read`` credential gets only
+    non-mutating tools (not even `set_project_priority`), and still only the
+    reads its plan allows. Unknown scopes are treated as ``read``.
+    """
+    if scope != SCOPE_FULL and tool.mutates:
+        return False
     pol = _policy_for(plan)
     if tool.name in pol.get("allow_extra", set()):
         return True
@@ -67,18 +78,24 @@ def mcp_tool_allowed(plan: str, tool: Tool) -> bool:
     return bool(pol.get("reads"))
 
 
-def mcp_tools_for(plan: str) -> list[Tool]:
+def mcp_tools_for(plan: str, scope: str = SCOPE_FULL) -> list[Tool]:
     """Tools the connector advertises in ``tools/list`` for this plan."""
-    return [t for t in all_tools() if mcp_tool_allowed(plan, t)]
+    return [t for t in all_tools() if mcp_tool_allowed(plan, t, scope)]
 
 
-def mcp_allows(plan: str, name: str) -> bool:
+def mcp_allows(plan: str, name: str, scope: str = SCOPE_FULL) -> bool:
     """Whether a tool name may be invoked by `plan` over the connector."""
     t = get_tool(name)
-    return t is not None and mcp_tool_allowed(plan, t)
+    return t is not None and mcp_tool_allowed(plan, t, scope)
 
 
-def mcp_call(plan: str, name: str, user_id: uuid.UUID, args: dict | None) -> dict:
+def mcp_call(
+    plan: str,
+    name: str,
+    user_id: uuid.UUID,
+    args: dict | None,
+    scope: str = SCOPE_FULL,
+) -> dict:
     """Connector dispatch: policy gate (per plan) then run the handler.
 
     The enforcement point for ``tools/call``. ``plan`` and ``user_id`` are
@@ -89,7 +106,14 @@ def mcp_call(plan: str, name: str, user_id: uuid.UUID, args: dict | None) -> dic
     t = get_tool(name)
     if t is None:
         return {"error": f"Unknown tool: {name}"}
-    if not mcp_tool_allowed(plan, t):
+    if not mcp_tool_allowed(plan, t, scope):
+        if scope != SCOPE_FULL and t.mutates:
+            return {
+                "error": (
+                    f"Tool '{name}' changes data; this API key is read-only. "
+                    "Use the OAuth connection to make changes."
+                )
+            }
         return {
             "error": (
                 f"Tool '{name}' is not available on the '{plan}' plan "

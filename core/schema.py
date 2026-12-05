@@ -49,6 +49,7 @@ from .services import (
     google_calendar as google_calendar_svc,
     google_tasks as google_tasks_svc,
     mcp_connections as mcp_connections_svc,
+    mcp_tokens as mcp_tokens_svc,
     onboarding as onboarding_svc,
     preferences as preferences_svc,
     profiles as profiles_svc,
@@ -418,6 +419,12 @@ class Query:
             )
             for c in mcp_connections_svc.list_connections(uid)
         ]
+
+    @strawberry.field
+    def mcp_tokens(self, info: Info) -> List[McpToken]:
+        """Active personal read-only API keys (no raw values)."""
+        uid = _user_id(info)
+        return [McpToken.from_model(t) for t in mcp_tokens_svc.list_tokens(uid)]
 
 
 # ---------- Mutations (extraídas a schema_mutations.py) ----------

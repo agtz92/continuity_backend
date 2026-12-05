@@ -649,3 +649,26 @@ class OAuthConnectionEvent(models.Model):
             models.Index(fields=["user_id", "-created"]),
             models.Index(fields=["-created"]),
         ]
+
+
+class McpPersonalToken(models.Model):
+    """Long-lived, read-only API key for the MCP connector (``cty_…``).
+
+    For clients that only take a static Bearer key instead of OAuth (Meta Muse
+    custom connectors, Muse Code, scripts). Stored **hashed** (sha256); the raw
+    value is shown once at creation. ``scope`` is always ``read`` for now:
+    ``/mcp/`` exposes only non-mutating tools to these tokens, whatever the plan.
+    """
+
+    user_id = models.UUIDField(db_index=True)
+    name = models.CharField(max_length=80)
+    prefix = models.CharField(max_length=16)  # visible part, e.g. "cty_ab12cd"
+    token_hash = models.CharField(max_length=64, unique=True)
+    scope = models.CharField(max_length=16, default="read")
+    created = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created"]

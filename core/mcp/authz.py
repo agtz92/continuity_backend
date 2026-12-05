@@ -18,6 +18,7 @@ from django_ratelimit.core import is_ratelimited
 from core.assistant.quotas import get_or_create_profile
 from core.auth import JWTAuthError, _ip_key, _user_key, verify_supabase_jwt
 from core.mcp.oauth.tokens import user_id_from_access_token
+from core.services import mcp_tokens
 
 # Cache the user's plan briefly to avoid a DB lookup on every tool call. A
 # conversation fires many calls in seconds; the plan rarely changes, so a short
@@ -81,8 +82,19 @@ def authenticate_mcp(request):
     if not token:
         return _unauthorized(request)
 
-    # 1) Our MCP OAuth access token (primary path).
-    user_id = user_id_from_access_token(token)
+    # Personal API keys (`cty_…`) are read-only; OAuth/JWT callers are full.
+    scope = "full"
+    user_id = None
+    if mcp_tokens.is_personal_token(token):
+        # 0) Personal read-only key (Muse custom connectors, scripts). Never
+        #    falls through to the other paths.
+        resolved = mcp_tokens.resolve(token)
+        if resolved is None:
+            return _unauthorized(request)
+        user_id, scope = resolved
+    else:
+        # 1) Our MCP OAuth access token (primary path).
+        user_id = user_id_from_access_token(token)
     # 2) Dev fallback: a raw Supabase JWT (Fase 0 / local testing).
     if user_id is None:
         try:
@@ -96,6 +108,7 @@ def authenticate_mcp(request):
         return _unauthorized(request)
 
     request.user_id = user_id
+    request.mcp_scope = scope  # type: ignore[attr-defined]
 
     # Resolve the plan once (also drives tool gating in McpView) and apply the
     # per-plan user rate limit. The connector's cost is OUR infra, so higher

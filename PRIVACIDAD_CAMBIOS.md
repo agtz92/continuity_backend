@@ -5,11 +5,19 @@ privacidad. Cubre backend, web (`frontend/`) y móvil (`continuity-mobile/`).
 Se actualiza cada vez que se cierra o se agrega algo.
 
 - **Proyecto en continuu.it:** "Privacidad y manejo de datos" (`3b439d48-5577-48da-9a65-7ad41aceeb0a`).
-- **Última actualización:** 2026-12-02 (página pública para eliminar la cuenta)
+- **Última actualización:** 2026-12-04 (claves de solo lectura para Meta Muse)
 
 ---
 
 ## Hecho
+
+### 2026-12-04: claves de solo lectura del conector MCP (Meta Muse) (sin commit)
+- Modelo `McpPersonalToken` (`core/0044`, con RLS): claves `cty_…` que el usuario crea en Ajustes → Plugins → Meta Muse para conectores que solo aceptan API key (conectores custom de Muse, scripts). Se guarda **solo el hash** sha256; la clave se muestra una vez. Caducan a 30/90/365 días, máximo 10 activas, se revocan al instante.
+- Siempre de **solo lectura**: `/mcp/` no anuncia ni ejecuta tools que modifican datos con estas claves, sin importar el plan. Scoping por `user_id` igual que OAuth.
+- Altas y revocaciones quedan en `OAuthConnectionEvent` (`client_id = pat:<id>`). Se borran con la cuenta (`USER_OWNED_MODELS`) y no van en la exportación (credencial).
+- La página avisa que lo que lea Muse queda sujeto a la política de Meta, que puede usarlo para entrenar sus modelos salvo que el usuario lo apague en Muse.
+- [ ] La política de privacidad pública no menciona a Meta Muse como destino posible de los datos cuando el usuario conecta una clave.
+- [ ] `ai_consent` no cubre el conector (ni Claude ni Muse): la inferencia es del lado del cliente que el usuario eligió. Decidir si debe mencionarse.
 
 ### 2026-12-02: página pública para eliminar la cuenta (requisito de Google Play)
 - `continuu.it/delete-account` y `/es/delete-account` (`LegalPage` kind `deleteAccount`, textos en `landing.deleteAccount`, en el sitemap). Se abre sin iniciar sesión: Play pide una URL pública para la ficha.

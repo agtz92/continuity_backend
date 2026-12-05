@@ -203,7 +203,8 @@ class McpView(View):
 
     def _tools_list(self, request: HttpRequest) -> dict:
         plan = request.mcp_plan  # type: ignore[attr-defined]
-        return {"tools": [tool_to_mcp(t) for t in mcp_tools_for(plan)]}
+        scope = getattr(request, "mcp_scope", "full")
+        return {"tools": [tool_to_mcp(t) for t in mcp_tools_for(plan, scope)]}
 
     def _tools_call(self, request: HttpRequest, req_id, params: dict) -> dict:
         name = params.get("name")
@@ -212,7 +213,8 @@ class McpView(View):
         arguments = params.get("arguments") or {}
         plan = request.mcp_plan  # type: ignore[attr-defined]
 
-        result = mcp_call(plan, name, request.user_id, arguments)
+        scope = getattr(request, "mcp_scope", "full")
+        result = mcp_call(plan, name, request.user_id, arguments, scope)
         is_error = isinstance(result, dict) and "error" in result
         if not is_error:
             # Count a successful connector tool call (source = /mcp/ path).

@@ -38,6 +38,7 @@ from core.models import (
     InteractionDay,
     NoteSection,
     OAuthAuthorizationCode,
+    McpPersonalToken,
     OAuthConnectionEvent,
     OAuthRefreshToken,
     OnboardingProgress,
@@ -91,6 +92,7 @@ USER_OWNED_MODELS = (
     OAuthAuthorizationCode,
     OAuthRefreshToken,
     OAuthConnectionEvent,
+    McpPersonalToken,
     # Per-user singletons + telemetry
     BackupMeta,
     Profile,

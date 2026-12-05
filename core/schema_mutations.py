@@ -41,6 +41,7 @@ from .services import (
     google_tasks as google_tasks_svc,
     ideas as ideas_svc,
     mcp_connections as mcp_connections_svc,
+    mcp_tokens as mcp_tokens_svc,
     notes as notes_svc,
     onboarding as onboarding_svc,
     preferences as preferences_svc,
@@ -97,6 +98,29 @@ class Mutation:
         uid = _user_id(info)
         revoked = mcp_connections_svc.revoke_connection(uid, str(client_id))
         return revoked > 0
+
+    @strawberry.mutation
+    def create_mcp_token(
+        self, info: Info, name: str, expires_in_days: Optional[int] = 90
+    ) -> McpTokenCreated:
+        """Create a read-only API key (Muse custom connectors, scripts). The raw
+        token is in the response only; it can't be read again."""
+        uid = _user_id(info)
+        try:
+            raw, row = mcp_tokens_svc.create_token(uid, name, expires_in_days)
+        except mcp_tokens_svc.TokenError as e:
+            raise GraphQLError(str(e), extensions={"code": "BAD_USER_INPUT"})
+        return McpTokenCreated(token=raw, key=McpToken.from_model(row))
+
+    @strawberry.mutation
+    def revoke_mcp_token(self, info: Info, id: strawberry.ID) -> bool:
+        """Revoke a personal API key. Takes effect on its next request."""
+        uid = _user_id(info)
+        try:
+            token_id = int(id)
+        except (TypeError, ValueError):
+            return False
+        return mcp_tokens_svc.revoke_token(uid, token_id)
 
     # ===== Mutations: Proyectos =====
     @strawberry.mutation

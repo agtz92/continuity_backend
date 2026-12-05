@@ -33,6 +33,7 @@ from core.models import (
     GraveyardInsight,
     Idea,
     InteractionDay,
+    McpPersonalToken,
     NoteSection,
     OAuthAuthorizationCode,
     OAuthClient,
@@ -133,6 +134,9 @@ def _seed(user_id: uuid.UUID) -> set[type]:
     )
     OAuthConnectionEvent.objects.create(
         user_id=user_id, client_id=client.client_id, event="authorized"
+    )
+    McpPersonalToken.objects.create(
+        user_id=user_id, name="Muse", prefix="cty_x", token_hash=f"pat-{nonce}"
     )
 
     BackupMeta.objects.create(user_id=user_id, last_backup=now)
