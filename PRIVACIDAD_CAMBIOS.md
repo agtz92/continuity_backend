@@ -5,11 +5,17 @@ privacidad. Cubre backend, web (`frontend/`) y móvil (`continuity-mobile/`).
 Se actualiza cada vez que se cierra o se agrega algo.
 
 - **Proyecto en continuu.it:** "Privacidad y manejo de datos" (`3b439d48-5577-48da-9a65-7ad41aceeb0a`).
-- **Última actualización:** 2026-12-04 (claves de escritura para Studio en Meta Muse)
+- **Última actualización:** 2026-12-05 (política pública con claves de API y Meta Muse; permiso en la app)
 
 ---
 
 ## Hecho
+
+### 2026-12-05: política pública y permiso en la app para Meta Muse
+- Política (`landing.privacy`, en/es, fecha 5 de diciembre de 2026): "Conexión con clientes de IA" explica las claves de API (lectura; lectura y cambios en Studio; nunca borrar; caducan; se revocan), que lo que Muse lee llega a Meta bajo su política y puede usarse para entrenar, y qué guardamos (hash, nombre, fechas). "Con quién compartimos" aclara que los clientes de IA conectados no son proveedores nuestros. Derechos y conservación mencionan las claves.
+- Móvil (v2): alerta de permiso explícito antes de crear una clave (App Review 5.1.2(i)). La web no la tiene.
+- App Store: las etiquetas de App Privacy no cambian; notas para el revisor en `docs/aso/app-store-v2-privacidad.md`.
+- [ ] Avisar en el producto o por correo del cambio de política, como promete la sección "Cambios en esta política", si se considera significativo.
 
 ### 2026-12-04: claves de escritura del conector MCP (Studio)
 - Las claves `cty_…` ahora tienen alcance `read` (por defecto) o `write`. `write` solo se crea con plan Studio/Admin y caduca a 30/90/365 días, como las de lectura (nunca "sin caducidad"). El plan se revisa en cada petición: si baja, la clave se comporta como el plan nuevo.
@@ -22,7 +28,7 @@ Se actualiza cada vez que se cierra o se agrega algo.
 - Siempre de **solo lectura**: `/mcp/` no anuncia ni ejecuta tools que modifican datos con estas claves, sin importar el plan. Scoping por `user_id` igual que OAuth.
 - Altas y revocaciones quedan en `OAuthConnectionEvent` (`client_id = pat:<id>`). Se borran con la cuenta (`USER_OWNED_MODELS`) y no van en la exportación (credencial).
 - La página avisa que lo que lea Muse queda sujeto a la política de Meta, que puede usarlo para entrenar sus modelos salvo que el usuario lo apague en Muse.
-- [ ] La política de privacidad pública no menciona a Meta Muse como destino posible de los datos cuando el usuario conecta una clave.
+- [x] La política de privacidad pública no menciona a Meta Muse como destino posible de los datos cuando el usuario conecta una clave. (Hecho 2026-12-05.)
 - [ ] `ai_consent` no cubre el conector (ni Claude ni Muse): la inferencia es del lado del cliente que el usuario eligió. Decidir si debe mencionarse.
 
 ### 2026-12-02: página pública para eliminar la cuenta (requisito de Google Play)
