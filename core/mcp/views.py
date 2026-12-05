@@ -34,16 +34,21 @@ from django.http import (
     JsonResponse,
     StreamingHttpResponse,
 )
+from django.conf import settings
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
+from django_ratelimit.core import is_ratelimited
+
+from core.assistant.tools import get_tool
+from core.auth import _user_key
 from core.services import interactions
 
 from . import jsonrpc
 from .adapter import tool_to_mcp
 from .authz import authenticate_mcp
-from .policy import mcp_call, mcp_tools_for
+from .policy import SCOPE_WRITE, mcp_call, mcp_tools_for
 
 logger = logging.getLogger(__name__)
 
@@ -214,8 +219,34 @@ class McpView(View):
         plan = request.mcp_plan  # type: ignore[attr-defined]
 
         scope = getattr(request, "mcp_scope", "full")
-        result = mcp_call(plan, name, request.user_id, arguments, scope)
+        tool = get_tool(name)
+        key_write = scope == SCOPE_WRITE and tool is not None and tool.mutates
+        if key_write and is_ratelimited(
+            request=request,
+            group="mcp:keywrite",
+            key=_user_key,
+            rate=settings.MCP_KEY_WRITE_RATE,
+            method="POST",
+            increment=True,
+        ):
+            result = {
+                "error": (
+                    "Too many changes through this API key; try again later "
+                    "or make them in the Continuity app."
+                )
+            }
+        else:
+            result = mcp_call(plan, name, request.user_id, arguments, scope)
         is_error = isinstance(result, dict) and "error" in result
+        if key_write and not is_error:
+            # Write audit per key. The change itself also lands in the user's
+            # Log through the service's own activity events.
+            logger.info(
+                "mcp.key_write user=%s key=%s tool=%s",
+                request.user_id,
+                getattr(request, "mcp_token_id", None),
+                name,
+            )
         if not is_error:
             # Count a successful connector tool call (source = /mcp/ path).
             interactions.record_from_request(request)

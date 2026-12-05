@@ -1,6 +1,7 @@
 # Propuesta: conector de Continuity para Meta Muse
 
-> Estado (2026-12-04): **§0 implementado** (claves de solo lectura, sin commit ni deploy).
+> Estado (2026-12-04): **§0 implementado y en producción** (claves de lectura). Claves de
+> **escritura para Studio** implementadas (crear y editar; sin borrar ni matar/archivar hasta que exista la papelera).
 > El resto (conector en el directorio de Meta) sigue como propuesta.
 > Base: el conector MCP para Claude ya en vivo — ver [`../mcp-connector/PLAN.md`](../mcp-connector/PLAN.md).
 
@@ -50,6 +51,7 @@ core/mcp/views.py                      # pasa el scope a tools/list y tools/call
 core/schema*.py                        # query mcpTokens, mutations createMcpToken / revokeMcpToken
 core/account_deletion.py, services/data_export.py   # se borra con la cuenta; no se exporta
 core/mcp/tests/test_personal_tokens.py # 16 tests (incluye studio sin escrituras, IDOR, revocada → 401)
+core/mcp/tests/test_write_tokens.py    # alcance write: solo Studio, 7/30 días, sin delete/kill, sigue al plan, rate limit
 frontend: settings/plugins/muse/page.tsx, fila en settings/plugins, graphql/session.ts, messages/{es,en}.json
 ```
 

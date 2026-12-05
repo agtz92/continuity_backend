@@ -18,6 +18,7 @@ from django.db.models.functions import ExtractIsoWeekDay, TruncDate
 from django.utils import timezone
 
 from .models import Activity, ActivityKind, Idea, Project, Task
+from .services.projects import DAILY_VIEW_PROJECT_STATUSES
 
 # Thresholds — kept in parity with the frontend (useProductivityStats.ts).
 QUICK_WIN_OPEN_TASKS_MAX = 2
@@ -467,8 +468,13 @@ def _category_breakdown(projects_qs, ranged_activity) -> list[CategoryRow]:
 
 def _backlog(tasks_qs, projects_qs, now: dt.datetime) -> BacklogHealth:
     open_tasks_qs = tasks_qs.filter(done=False)
-    overdue = open_tasks_qs.filter(due_date__lt=now, due_date__isnull=False).count()
-    due_soon = open_tasks_qs.filter(
+    # Same rule as the daily views: tasks of paused/stalled/killed/archived
+    # projects are not "overdue" backlog.
+    live_open_qs = open_tasks_qs.filter(
+        Q(project__isnull=True) | Q(project__status__in=DAILY_VIEW_PROJECT_STATUSES)
+    )
+    overdue = live_open_qs.filter(due_date__lt=now, due_date__isnull=False).count()
+    due_soon = live_open_qs.filter(
         due_date__gte=now, due_date__lt=now + dt.timedelta(days=DUE_SOON_DAYS)
     ).count()
     open_count = open_tasks_qs.count()

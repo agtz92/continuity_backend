@@ -53,6 +53,7 @@ from .services import (
 )
 from .services.interactions import MOBILE, source_from_request
 from .services.projects import NotFoundError
+from .assistant.quotas import get_or_create_profile
 from .quotas import EntityQuotaExceeded
 from .schema_types import *  # noqa: F401,F403
 from .schema_helpers import (
@@ -101,13 +102,26 @@ class Mutation:
 
     @strawberry.mutation
     def create_mcp_token(
-        self, info: Info, name: str, expires_in_days: Optional[int] = 90
+        self,
+        info: Info,
+        name: str,
+        expires_in_days: Optional[int] = 90,
+        scope: Optional[str] = "read",
     ) -> McpTokenCreated:
-        """Create a read-only API key (Muse custom connectors, scripts). The raw
-        token is in the response only; it can't be read again."""
+        """Create a personal API key (Muse custom connectors, scripts). The raw
+        token is in the response only; it can't be read again. ``scope="write"``
+        needs Studio/Admin and a 7- or 30-day expiry."""
         uid = _user_id(info)
+        scope = scope or mcp_tokens_svc.SCOPE_READ
+        plan = (
+            get_or_create_profile(uid).plan
+            if scope == mcp_tokens_svc.SCOPE_WRITE
+            else None
+        )
         try:
-            raw, row = mcp_tokens_svc.create_token(uid, name, expires_in_days)
+            raw, row = mcp_tokens_svc.create_token(
+                uid, name, expires_in_days, scope=scope, plan=plan
+            )
         except mcp_tokens_svc.TokenError as e:
             raise GraphQLError(str(e), extensions={"code": "BAD_USER_INPUT"})
         return McpTokenCreated(token=raw, key=McpToken.from_model(row))

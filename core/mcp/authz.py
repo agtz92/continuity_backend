@@ -82,16 +82,18 @@ def authenticate_mcp(request):
     if not token:
         return _unauthorized(request)
 
-    # Personal API keys (`cty_…`) are read-only; OAuth/JWT callers are full.
+    # Personal API keys (`cty_…`) carry their own scope (read / write);
+    # OAuth/JWT callers are full.
     scope = "full"
     user_id = None
+    token_id = None
     if mcp_tokens.is_personal_token(token):
-        # 0) Personal read-only key (Muse custom connectors, scripts). Never
-        #    falls through to the other paths.
-        resolved = mcp_tokens.resolve(token)
-        if resolved is None:
+        # 0) Personal key (Muse custom connectors, scripts). Never falls
+        #    through to the other paths.
+        row = mcp_tokens.resolve_row(token)
+        if row is None:
             return _unauthorized(request)
-        user_id, scope = resolved
+        user_id, scope, token_id = row.user_id, row.scope, row.pk
     else:
         # 1) Our MCP OAuth access token (primary path).
         user_id = user_id_from_access_token(token)
@@ -109,6 +111,7 @@ def authenticate_mcp(request):
 
     request.user_id = user_id
     request.mcp_scope = scope  # type: ignore[attr-defined]
+    request.mcp_token_id = token_id  # type: ignore[attr-defined]
 
     # Resolve the plan once (also drives tool gating in McpView) and apply the
     # per-plan user rate limit. The connector's cost is OUR infra, so higher

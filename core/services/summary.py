@@ -10,6 +10,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from ..models import Category, Idea, Project, Task, TaskBlocker
+from .projects import DAILY_VIEW_PROJECT_STATUSES
 
 
 @dataclass
@@ -51,14 +52,21 @@ def get_dashboard_summary(user_id: uuid.UUID) -> DashboardSummary:
         archived=Count("id", filter=Q(status="archived")),
     )
 
+    live = Q(project__isnull=True) | Q(project__status__in=DAILY_VIEW_PROJECT_STATUSES)
     task_counts = Task.objects.filter(user_id=user_id, done=False).aggregate(
         open=Count("id"),
-        overdue=Count("id", filter=Q(due_date__isnull=False, due_date__lt=now)),
+        # Overdue / due-soon only count what the daily views show: standalone
+        # tasks and tasks of live projects. A paused/stalled/killed/archived
+        # project's tasks are out of Today, so they must not read as "vencidas"
+        # here either (Loop context, MCP `get_dashboard_summary`).
+        overdue=Count(
+            "id",
+            filter=live & Q(due_date__isnull=False, due_date__lt=now),
+        ),
         due_soon=Count(
             "id",
-            filter=Q(
-                due_date__isnull=False, due_date__gte=now, due_date__lt=due_soon_cutoff
-            ),
+            filter=live
+            & Q(due_date__isnull=False, due_date__gte=now, due_date__lt=due_soon_cutoff),
         ),
     )
 

@@ -1,11 +1,17 @@
-"""Personal read-only API keys for the MCP connector (``cty_…``).
+"""Personal API keys for the MCP connector (``cty_…``).
 
 For MCP clients that only accept a static Bearer key (Meta Muse custom
 connectors, Muse Code, scripts) instead of the OAuth flow Claude uses. The raw
 token is returned once by ``create_token``; only its sha256 is stored.
 
-Tokens are always ``read`` scope: ``core.mcp.policy`` exposes only
-non-mutating tools to them, regardless of the user's plan.
+Two scopes:
+
+- ``read`` (default): ``core.mcp.policy`` exposes only non-mutating tools,
+  whatever the plan.
+- ``write``: Studio/Admin only, short-lived (7 or 30 days). Creates and edits
+  but never deletes nor kills/archives a project (there is no trash yet). The
+  plan is re-checked on every request by the policy layer, so a downgrade
+  turns a write key into a read-and-priority key without touching the row.
 """
 
 from __future__ import annotations
@@ -21,6 +27,10 @@ from core.models import McpPersonalToken, OAuthConnectionEvent
 
 TOKEN_PREFIX = "cty_"
 SCOPE_READ = "read"
+SCOPE_WRITE = "write"
+SCOPES = (SCOPE_READ, SCOPE_WRITE)
+WRITE_PLANS = frozenset({"studio", "admin"})
+ALLOWED_WRITE_EXPIRY_DAYS = (7, 30)
 MAX_ACTIVE_TOKENS = 10
 ALLOWED_EXPIRY_DAYS = (30, 90, 365)
 NAME_MAX = 80
@@ -56,15 +66,31 @@ def _active_qs(user_id: uuid.UUID):
 
 
 def create_token(
-    user_id: uuid.UUID, name: str, expires_in_days: int | None = 90
+    user_id: uuid.UUID,
+    name: str,
+    expires_in_days: int | None = 90,
+    *,
+    scope: str = SCOPE_READ,
+    plan: str | None = None,
 ) -> tuple[str, McpPersonalToken]:
-    """Create a read-only token. Returns ``(raw_token, row)``; show raw once."""
+    """Create a token. Returns ``(raw_token, row)``; show raw once.
+
+    ``plan`` is the caller's current plan (server-resolved); it is required
+    to mint a ``write`` key.
+    """
     name = (name or "").strip()
     if not name:
         raise TokenError("Name is required")
     if len(name) > NAME_MAX:
         raise TokenError(f"Name must be at most {NAME_MAX} characters")
-    if expires_in_days is not None and expires_in_days not in ALLOWED_EXPIRY_DAYS:
+    if scope not in SCOPES:
+        raise TokenError("Invalid scope")
+    if scope == SCOPE_WRITE:
+        if plan not in WRITE_PLANS:
+            raise TokenError("Keys that can make changes require the Studio plan")
+        if expires_in_days not in ALLOWED_WRITE_EXPIRY_DAYS:
+            raise TokenError("Keys that can make changes expire in 7 or 30 days")
+    elif expires_in_days is not None and expires_in_days not in ALLOWED_EXPIRY_DAYS:
         raise TokenError("Invalid expiry")
     if _active_qs(user_id).count() >= MAX_ACTIVE_TOKENS:
         raise TokenError(f"You can have at most {MAX_ACTIVE_TOKENS} active keys")
@@ -80,7 +106,7 @@ def create_token(
         name=name,
         prefix=raw[:10],
         token_hash=hash_token(raw),
-        scope=SCOPE_READ,
+        scope=scope,
         expires_at=expires_at,
     )
     _audit(user_id, row, OAuthConnectionEvent.Event.AUTHORIZED)
@@ -107,6 +133,12 @@ def revoke_token(user_id: uuid.UUID, token_id: int) -> bool:
 
 def resolve(raw: str) -> tuple[uuid.UUID, str] | None:
     """Map a raw ``cty_`` token to ``(user_id, scope)``, or None if invalid."""
+    row = resolve_row(raw)
+    return (row.user_id, row.scope) if row is not None else None
+
+
+def resolve_row(raw: str) -> McpPersonalToken | None:
+    """The live token row for a raw ``cty_`` token, or None if invalid."""
     if not is_personal_token(raw):
         return None
     row = McpPersonalToken.objects.filter(
@@ -119,4 +151,4 @@ def resolve(raw: str) -> tuple[uuid.UUID, str] | None:
         return None
     if row.last_used_at is None or now - row.last_used_at > _LAST_USED_RESOLUTION:
         McpPersonalToken.objects.filter(pk=row.pk).update(last_used_at=now)
-    return row.user_id, row.scope
+    return row

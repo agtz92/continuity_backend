@@ -52,7 +52,8 @@ _PAGING_HINT = (
     name="get_dashboard_summary",
     description=(
         "Top-level counts: active vs stalled vs launched vs archived projects, "
-        "open / overdue / due-soon tasks, and ideas. Use this when the user asks "
+        "open / overdue / due-soon tasks, and ideas. Overdue and due-soon skip "
+        "tasks of paused/stalled/killed/archived projects. Use this when the user asks "
         "'how am I doing' or 'what's my workload' style questions."
     ),
     input_schema={
@@ -236,7 +237,10 @@ def _get_project_detail(user_id: uuid.UUID, args: dict) -> dict:
     name="list_tasks",
     description=(
         "List tasks. Filter by project, by `done`, or by `due_within_days` "
-        "to find what's coming up. Default limit 20, max 50."
+        "to find what's coming up. Pass `daily_view: true` for what's on the "
+        "user's plate today (overdue, due soon): it drops tasks of paused, "
+        "stalled, killed or archived projects, which are NOT overdue even if "
+        "they carry an old date. Default limit 20, max 50."
         + _PAGING_HINT
     ),
     input_schema={
@@ -245,6 +249,7 @@ def _get_project_detail(user_id: uuid.UUID, args: dict) -> dict:
             "project_id": {"type": "string", "format": "uuid"},
             "done": {"type": "boolean"},
             "due_within_days": {"type": "integer", "minimum": 0, "maximum": 365},
+            "daily_view": {"type": "boolean", "default": False},
             "limit": {**_LIMIT, "default": 20},
             "offset": _OFFSET,
         },
@@ -258,6 +263,7 @@ def _list_tasks(user_id: uuid.UUID, args: dict) -> dict:
             project_id=args.get("project_id"),
             done=args.get("done"),
             due_within_days=args.get("due_within_days"),
+            daily_view=bool(args.get("daily_view")),
         ),
         args,
     )

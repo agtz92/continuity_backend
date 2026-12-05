@@ -5,11 +5,17 @@ privacidad. Cubre backend, web (`frontend/`) y móvil (`continuity-mobile/`).
 Se actualiza cada vez que se cierra o se agrega algo.
 
 - **Proyecto en continuu.it:** "Privacidad y manejo de datos" (`3b439d48-5577-48da-9a65-7ad41aceeb0a`).
-- **Última actualización:** 2026-12-04 (claves de solo lectura para Meta Muse)
+- **Última actualización:** 2026-12-04 (claves de escritura para Studio en Meta Muse)
 
 ---
 
 ## Hecho
+
+### 2026-12-04: claves de escritura del conector MCP (Studio)
+- Las claves `cty_…` ahora tienen alcance `read` (por defecto) o `write`. `write` solo se crea con plan Studio/Admin y caduca a 7 o 30 días. El plan se revisa en cada petición: si baja, la clave se comporta como el plan nuevo.
+- Con `write` Muse puede crear y editar, pero **no borrar** (`delete_*`) ni matar o archivar proyectos: aún no hay papelera para deshacerlo.
+- Límite propio para cambios con clave (`MCP_KEY_WRITE_RATE`, 60/h). Cada cambio queda en el log del servidor (`mcp.key_write`, usuario, id de clave y tool) y en la bitácora del usuario por los eventos de cada servicio.
+- [ ] Bitácora por clave visible para el usuario (hoy solo en logs del servidor).
 
 ### 2026-12-04: claves de solo lectura del conector MCP (Meta Muse) (sin commit)
 - Modelo `McpPersonalToken` (`core/0044`, con RLS): claves `cty_…` que el usuario crea en Ajustes → Plugins → Meta Muse para conectores que solo aceptan API key (conectores custom de Muse, scripts). Se guarda **solo el hash** sha256; la clave se muestra una vez. Caducan a 30/90/365 días, máximo 10 activas, se revocan al instante.

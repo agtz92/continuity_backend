@@ -12,6 +12,9 @@ Scope:
   (`set_project_priority`).
 - ``studio`` / ``admin`` : full create / modify / delete.
 
+Credential scope narrows that further: personal ``read`` keys see only reads,
+``write`` keys everything but deletes and kill/archive.
+
 Pro reads but does not write here, matching its in-app assistant: its chat
 is the deterministic read-only catalogue (`core/assistant/canned.py`).
 Note Pro keeps `set_project_priority` even though it is a mutating tool —
@@ -59,6 +62,16 @@ def _policy_for(plan: str) -> dict[str, Any]:
 
 SCOPE_FULL = "full"
 SCOPE_READ = "read"  # personal API keys (`cty_…`): reads only, whatever the plan
+# Write personal keys (Studio/Admin): create and edit, never delete nor
+# kill/archive a project — there is no trash to undo it yet. The plan policy
+# still applies on top, so a downgraded user's write key acts like their plan.
+SCOPE_WRITE = "write"
+_WRITE_KEY_BLOCKED_STATUSES = frozenset({"killed", "archived"})
+_WRITE_KEY_STATUS_TOOLS = frozenset({"create_project", "update_project"})
+
+
+def _destructive(tool: Tool) -> bool:
+    return tool.name.startswith("delete_")
 
 
 def mcp_tool_allowed(plan: str, tool: Tool, scope: str = SCOPE_FULL) -> bool:
@@ -68,7 +81,10 @@ def mcp_tool_allowed(plan: str, tool: Tool, scope: str = SCOPE_FULL) -> bool:
     non-mutating tools (not even `set_project_priority`), and still only the
     reads its plan allows. Unknown scopes are treated as ``read``.
     """
-    if scope != SCOPE_FULL and tool.mutates:
+    if scope == SCOPE_WRITE:
+        if _destructive(tool):
+            return False
+    elif scope != SCOPE_FULL and tool.mutates:
         return False
     pol = _policy_for(plan)
     if tool.name in pol.get("allow_extra", set()):
@@ -107,7 +123,14 @@ def mcp_call(
     if t is None:
         return {"error": f"Unknown tool: {name}"}
     if not mcp_tool_allowed(plan, t, scope):
-        if scope != SCOPE_FULL and t.mutates:
+        if scope == SCOPE_WRITE and _destructive(t):
+            return {
+                "error": (
+                    f"Tool '{name}' deletes data, which API keys can't do. "
+                    "Delete it in the Continuity app."
+                )
+            }
+        if scope not in (SCOPE_FULL, SCOPE_WRITE) and t.mutates:
             return {
                 "error": (
                     f"Tool '{name}' changes data; this API key is read-only. "
@@ -120,4 +143,16 @@ def mcp_call(
                 f"via the connector."
             )
         }
-    return t.handler(user_id, args or {})
+    args = args or {}
+    if (
+        scope == SCOPE_WRITE
+        and name in _WRITE_KEY_STATUS_TOOLS
+        and args.get("status") in _WRITE_KEY_BLOCKED_STATUSES
+    ):
+        return {
+            "error": (
+                "API keys can't kill or archive a project. Do it in the "
+                "Continuity app; pausing works here."
+            )
+        }
+    return t.handler(user_id, args)

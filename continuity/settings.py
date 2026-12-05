@@ -200,6 +200,9 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = config("DATA_UPLOAD_MAX_MEMORY_SIZE", default=10 *
 # since the model runs on the user's Claude. See docs/mcp-connector/PLAN.md §2.
 MCP_RATE_LIMIT_USER = config("MCP_RATE_LIMIT_USER", default="120/m")
 MCP_RATE_LIMIT_IP = config("MCP_RATE_LIMIT_IP", default="300/m")
+# Changes made through a personal write key (`cty_…`, Studio). Stricter than
+# the plan limit: a leaked key can't rewrite an account in a minute.
+MCP_KEY_WRITE_RATE = config("MCP_KEY_WRITE_RATE", default="60/h")
 # Per-plan user rate for the connector (higher plans = more throughput).
 # Unknown plans fall back to MCP_RATE_LIMIT_USER.
 MCP_RATE_LIMIT_BY_PLAN = {
