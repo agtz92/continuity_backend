@@ -51,12 +51,12 @@ def test_write_key_needs_studio(user_a):
 
 
 @pytest.mark.django_db
-def test_write_key_is_short_lived(user_a):
-    for days in (90, 365, None):
+def test_write_key_always_expires(user_a):
+    for days in (7, None):
         with pytest.raises(svc.TokenError):
             _write_key(user_a, days=days)
-    _write_key(user_a, days=7)
-    _write_key(user_a, days=30)
+    for days in (30, 90, 365):
+        _write_key(user_a, days=days)
 
 
 @pytest.mark.django_db

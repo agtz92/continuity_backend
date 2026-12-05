@@ -12,7 +12,7 @@ Se actualiza cada vez que se cierra o se agrega algo.
 ## Hecho
 
 ### 2026-12-04: claves de escritura del conector MCP (Studio)
-- Las claves `cty_…` ahora tienen alcance `read` (por defecto) o `write`. `write` solo se crea con plan Studio/Admin y caduca a 7 o 30 días. El plan se revisa en cada petición: si baja, la clave se comporta como el plan nuevo.
+- Las claves `cty_…` ahora tienen alcance `read` (por defecto) o `write`. `write` solo se crea con plan Studio/Admin y caduca a 30/90/365 días, como las de lectura (nunca "sin caducidad"). El plan se revisa en cada petición: si baja, la clave se comporta como el plan nuevo.
 - Con `write` Muse puede crear y editar, pero **no borrar** (`delete_*`) ni matar o archivar proyectos: aún no hay papelera para deshacerlo.
 - Límite propio para cambios con clave (`MCP_KEY_WRITE_RATE`, 60/h). Cada cambio queda en el log del servidor (`mcp.key_write`, usuario, id de clave y tool) y en la bitácora del usuario por los eventos de cada servicio.
 - [ ] Bitácora por clave visible para el usuario (hoy solo en logs del servidor).

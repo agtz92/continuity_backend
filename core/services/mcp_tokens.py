@@ -8,7 +8,7 @@ Two scopes:
 
 - ``read`` (default): ``core.mcp.policy`` exposes only non-mutating tools,
   whatever the plan.
-- ``write``: Studio/Admin only, short-lived (7 or 30 days). Creates and edits
+- ``write``: Studio/Admin only, 30/90/365 days (never "no expiry"). Creates and edits
   but never deletes nor kills/archives a project (there is no trash yet). The
   plan is re-checked on every request by the policy layer, so a downgrade
   turns a write key into a read-and-priority key without touching the row.
@@ -30,7 +30,7 @@ SCOPE_READ = "read"
 SCOPE_WRITE = "write"
 SCOPES = (SCOPE_READ, SCOPE_WRITE)
 WRITE_PLANS = frozenset({"studio", "admin"})
-ALLOWED_WRITE_EXPIRY_DAYS = (7, 30)
+ALLOWED_WRITE_EXPIRY_DAYS = (30, 90, 365)  # same as read; never "no expiry"
 MAX_ACTIVE_TOKENS = 10
 ALLOWED_EXPIRY_DAYS = (30, 90, 365)
 NAME_MAX = 80
@@ -89,7 +89,7 @@ def create_token(
         if plan not in WRITE_PLANS:
             raise TokenError("Keys that can make changes require the Studio plan")
         if expires_in_days not in ALLOWED_WRITE_EXPIRY_DAYS:
-            raise TokenError("Keys that can make changes expire in 7 or 30 days")
+            raise TokenError("Invalid expiry")
     elif expires_in_days is not None and expires_in_days not in ALLOWED_EXPIRY_DAYS:
         raise TokenError("Invalid expiry")
     if _active_qs(user_id).count() >= MAX_ACTIVE_TOKENS:

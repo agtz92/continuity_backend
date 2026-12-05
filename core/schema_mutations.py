@@ -110,7 +110,7 @@ class Mutation:
     ) -> McpTokenCreated:
         """Create a personal API key (Muse custom connectors, scripts). The raw
         token is in the response only; it can't be read again. ``scope="write"``
-        needs Studio/Admin and a 7- or 30-day expiry."""
+        needs Studio/Admin and a 30/90/365-day expiry."""
         uid = _user_id(info)
         scope = scope or mcp_tokens_svc.SCOPE_READ
         plan = (

@@ -127,7 +127,7 @@ vez de deducirla del `plan`.
   studio/admin escriben. Las claves personales `cty_…` (`core/services/mcp_tokens.py`,
   para conectores custom de Meta Muse) llegan con `request.mcp_scope="read"` y solo ven
   tools con `mutates=False`, sea cual sea el plan. Las de alcance `write` (solo Studio/Admin,
-  7 o 30 días) ven todo menos `delete_*` y no pueden matar/archivar proyectos; encima sigue
+  caducan a 30/90/365 días) ven todo menos `delete_*` y no pueden matar/archivar proyectos; encima sigue
   aplicando la política del plan, y sus cambios tienen límite propio (`MCP_KEY_WRITE_RATE`).
 - **Modelo profundo (Sonnet):** no hay botón ni campo en el request. Lo decide el servidor
   con tres condiciones — el switch `assistant_deep_enabled` de `app_config` (visible solo
